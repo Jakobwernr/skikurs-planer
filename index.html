@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skikurs-Planer</title>
+<style>
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --surface-2: #f6f8fb; --text: #0f172a; --muted: #64748b; --border: #e3e8ef;
+  --accent: #0b6bcb; --on-accent: #ffffff; --accent-soft: #e6f0fb;
+  --warn: #9a5b00; --warn-soft: #fff4dc; --ok: #13703a; --ok-soft: #e3f6ea;
+  --rookie: #1d64e0; --advanced: #d42d2d; --pro: #111827;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 6px 20px rgba(15, 23, 42, .05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1020; --surface: #131a2c; --surface-2: #1a2236; --text: #e6eaf2; --muted: #94a0b8; --border: #263049;
+    --accent: #5aa9ff; --on-accent: #06182c; --accent-soft: #14284a;
+    --warn: #f5c056; --warn-soft: #33270b; --ok: #5fd38d; --ok-soft: #0f2a1b;
+    --rookie: #5b9bff; --advanced: #ff6b6b; --pro: #e6eaf2; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1020; --surface: #131a2c; --surface-2: #1a2236; --text: #e6eaf2; --muted: #94a0b8; --border: #263049;
+  --accent: #5aa9ff; --on-accent: #06182c; --accent-soft: #14284a;
+  --warn: #f5c056; --warn-soft: #33270b; --ok: #5fd38d; --ok-soft: #0f2a1b;
+  --rookie: #5b9bff; --advanced: #ff6b6b; --pro: #e6eaf2; --shadow: none;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 16px; }
+
+/* Kopf */
+.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+.bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding-top: 12px; padding-bottom: 10px; }
+.brand { display: flex; gap: 10px; align-items: center; }
+.brand svg { width: 34px; height: 34px; flex: none; }
+.brand b { display: block; font-size: 16px; letter-spacing: -.01em; }
+.brand small { color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+select, input[type=date], input[type=search], input[type=text] { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; min-width: 0; }
+.btn { display: inline-flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.datefield { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.menu { position: relative; }
+.menu summary { list-style: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu > div { position: absolute; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; display: grid; min-width: 190px; z-index: 20; }
+.menu > div > * { text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.menu > div > *:hover { background: var(--surface-2); }
+.tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 10px; }
+.tabs button { border: 0; background: none; padding: 7px 14px; border-radius: 99px; cursor: pointer; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.tabs button[aria-selected=true] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); border: 1px solid var(--border); }
+.tabs .count { font-size: 11px; background: var(--surface-2); border-radius: 99px; padding: 0 6px; margin-left: 4px; }
+
+main { padding-top: 18px; padding-bottom: 60px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 0 10px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.legend { display: flex; gap: 14px; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+
+/* Kennzahlen */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.stat { padding: 12px 14px; }
+.stat b { display: block; font-size: 22px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 12px; }
+.stat b small { font-size: 14px; color: var(--muted); font-weight: 500; }
+.stat.bus { grid-column: span 2; }
+.busrow { display: flex; gap: 6px; margin-top: 6px; }
+.busrow select { padding: 4px 8px; flex: 1; }
+.busrow input { width: 70px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; }
+.stat.bus em { display: block; font-style: normal; font-size: 12px; margin-top: 4px; color: var(--muted); }
+.stat.bus.ok em { color: var(--ok); } .stat.bus.warn em { color: var(--warn); }
+.stat.bus.bad { background: var(--warn-soft); } .stat.bus.bad em { color: var(--warn); font-weight: 600; }
+
+/* Pistenfarben */
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; display: inline-block; }
+.Rookie { --c: var(--rookie); } .Advanced { --c: var(--advanced); } .Pro { --c: var(--pro); }
+
+/* Gruppen */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; align-items: start; }
+.group { padding: 14px; transition: outline-color .15s; outline: 2px dashed transparent; outline-offset: 2px; }
+.group.over, .tpool.over { outline-color: var(--accent); }
+.group header { display: flex; align-items: center; gap: 8px; }
+.group h3 { margin: 0; font-size: 15px; flex: 1; min-width: 0; border-radius: 6px; padding: 1px 4px; margin-left: -4px; }
+.group h3[contenteditable]:hover { background: var(--surface-2); }
+.group .lv { display: flex; gap: 3px; }
+.gno { flex: none; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 99px; background: var(--text); color: var(--surface); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.cnt { font-size: 12px; font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+.cnt.soft { background: var(--warn-soft); color: var(--warn); }
+.cnt.over { background: var(--warn); color: var(--surface); font-weight: 600; }
+.sizefield { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; margin-right: 4px; }
+.sizefield input { width: 58px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 7px 8px; text-align: center; }
+.icon { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 4px; }
+.sub { color: var(--muted); font-size: 12px; margin: 2px 0 10px; }
+.teachers { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; padding: 6px; margin: 0 -6px 8px; border-radius: 10px; background: var(--surface-2); }
+.chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--text); cursor: grab; font-size: 13px; border: 1px solid transparent; }
+.chip small { color: var(--muted); font-size: 11px; }
+.chip.bad { border-color: var(--warn); }
+.hint { color: var(--muted); font-size: 12px; padding: 4px; }
+.members { list-style: none; margin: 0; padding: 0; }
+.m { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; padding: 6px 6px; margin: 0 -6px; border-radius: 8px; cursor: grab; }
+.m:hover { background: var(--surface-2); }
+.m .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m .age { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 22px; text-align: right; }
+.badges { display: flex; gap: 4px; }
+.b { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.b.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.b.no { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.det { display: none; grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
+.det p { margin: 2px 0; white-space: pre-wrap; }
+.det .nt { color: var(--text); }
+.m.open .det { display: block; }
+.group footer { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 12px; display: grid; gap: 3px; }
+.pool { border-style: dashed; }
+.pools { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+.tpool { padding: 14px; outline: 2px dashed transparent; outline-offset: 2px; }
+.tpool h3 { margin: 0 0 8px; font-size: 15px; }
+
+/* Tabellen */
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.note { color: var(--muted); max-width: 340px; white-space: pre-wrap; font-size: 13px; }
+td.nowrap { white-space: nowrap; }
+.tt input[type=text] { width: 100%; min-width: 160px; }
+.tt td { vertical-align: middle; }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+
+/* ToDo */
+.todos { list-style: none; margin: 0; padding: 6px; }
+.todo label { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 12px; border-radius: 10px; cursor: pointer; }
+.todo label:hover { background: var(--surface-2); }
+.todo input { margin-top: 3px; }
+.todo small { display: block; color: var(--muted); }
+.todo time { font-size: 12px; color: var(--muted); white-space: nowrap; text-align: right; }
+.todo.done b { text-decoration: line-through; color: var(--muted); }
+.todo.late time { color: var(--warn); font-weight: 600; }
+.mail { padding: 16px; margin-top: 18px; }
+.mail h3 { margin: 0 0 10px; font-size: 15px; }
+textarea.notes { min-height: 120px; }
+textarea { width: 100%; min-height: 260px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; resize: vertical; }
+
+.empty { padding: 48px 24px; text-align: center; border: 2px dashed var(--border); border-radius: 18px; background: var(--surface); margin-top: 30px; }
+.empty h2 { color: var(--text); text-transform: none; letter-spacing: -.01em; font-size: 22px; margin: 10px 0 6px; }
+.empty p { color: var(--muted); max-width: 520px; margin: 6px auto 18px; }
+body.dragging .empty { border-color: var(--accent); }
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(20px); opacity: 0; transition: .2s; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 13px; pointer-events: none; max-width: calc(100vw - 32px); }
+#toast.show { opacity: 1; transform: translateX(-50%); }
+.print-head, .prt { display: none; }
+
+@media (max-width: 640px) {
+  .controls { width: 100%; }
+  .controls select { flex: 1; }
+}
+@page { size: A4; margin: 10mm; }
+@media print {
+  :root:not(#_) { --bg: #fff; --surface: #fff; --surface-2: #f3f4f6; --text: #000; --muted: #555; --border: #ccc; --warn: #8a4b00; --warn-soft: #fff4dc; --accent-soft: #eef2f7; --rookie: #1d64e0; --advanced: #d42d2d; --pro: #111; --shadow: none; }
+  .top, .toolbar, .tpool, .hint, .icon, .stats, .badges .b.note, .no-print, .mail, .det,
+  .b.wish, .group .sub, .group footer, .chip .lic, .scr { display: none !important; }
+  .prt { display: inline; }
+  .cnt, .cnt.soft, .cnt.over { background: none; color: var(--muted); font-weight: 400; }
+  body { font-size: 8.5pt; line-height: 1.3; background: #fff; }
+  .wrap, main { max-width: none; padding: 0; }
+  .print-head { display: block; font-size: 12pt; font-weight: 700; margin: 0 0 3mm; }
+  .print-break { break-before: page; }
+  h2 { font-size: 7.5pt; margin: 3mm 0 1.5mm; }
+  .grid, .pools { grid-template-columns: 1fr 1fr; gap: 2.5mm; }
+  .card { border-radius: 5px; }
+  .group { padding: 2mm 2.5mm; break-inside: avoid; }
+  .group h3 { font-size: 9pt; }
+  .gno { min-width: 5mm; height: 5mm; font-size: 8pt; background: #000; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .group header { margin-bottom: 1.5mm; }
+  .sub { font-size: 7pt; margin: 0 0 1mm; }
+  .teachers { min-height: 0; padding: 1mm; margin: 0 0 1mm; gap: 1mm; }
+  .chip { font-size: 7.5pt; padding: 0 2mm; }
+  .chip small { font-size: 6.5pt; }
+  .m { padding: .3mm 0; margin: 0; gap: 1.5mm; cursor: default; }
+  .m .nm { white-space: normal; }
+  .m .age { font-size: 7.5pt; }
+  .b { font-size: 6.5pt; padding: 0 1.5mm; }
+  .cnt { font-size: 7pt; padding: 0 1.5mm; }
+  .dot { width: 7px; height: 7px; }
+  .group footer { margin-top: 1mm; padding: 1mm 2mm; font-size: 6.5pt; gap: 0; }
+  .tablewrap { overflow: visible; border: 0; }
+  th { font-size: 6.5pt; padding: 1mm 1.5mm; }
+  td { font-size: 7.5pt; padding: .8mm 1.5mm; }
+  td.note { max-width: none; font-size: 7pt; }
+  tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <div class="brand">
+      <svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="var(--accent)"/><path d="M5 26 L14 12 L19 19 L22 15 L29 26 Z" fill="var(--on-accent)"/><path d="M14 12 L16.4 15.7 L14 15 L11.8 16 Z" fill="var(--accent)" opacity=".55"/></svg>
+      <div><b>Skikurs-Planer</b><small id="version"></small></div>
+    </div>
+    <div class="controls">
+      <select id="course" aria-label="Kurs" hidden></select>
+      <label class="datefield" id="dateWrap" hidden>Kurstag <input type="date" id="date"></label>
+      <label class="btn primary">CSV importieren<input type="file" id="csvFile" accept=".csv,text/csv" hidden></label>
+      <details class="menu">
+        <summary class="btn" aria-label="Mehr">•••</summary>
+        <div>
+          <button id="backup">Backup speichern</button>
+          <label>Backup laden<input type="file" id="backupFile" accept=".json,application/json" hidden></label>
+        </div>
+      </details>
+    </div>
+  </div>
+  <nav class="wrap tabs" id="tabs" role="tablist"></nav>
+</header>
+<main class="wrap" id="main"></main>
+<div id="toast" role="status"></div>
+
+<script src="planer.js"></script>
+<script src="vorlage.js"></script>
+<script>
+// MAX_TN, LIC usw. kommen global aus planer.js
+const KEY = VORLAGE.key; // eigener Speicherplatz je Version, sonst teilen sich beide Ordner die Daten
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const LIC_NAME = { H: 'Helfer', C: 'Trainer C', B: 'Trainer B', A: 'Trainer A' };
+
+// Team-Startliste (Lizenzen laut Verbandsliste). S = Ski/Alpin, B = Snowboard.
+// Grundstufe ohne Trainer-Lizenz und unbekannte Namen = Helfer. Erhöhen, wenn die Liste geändert wird.
+const TEACHERS_VERSION = 3;
+const DEFAULT_TEACHERS = [
+  ['Janina Baß', 'S', 'H'], ['Michael Betz', 'S', 'C'], ['Marco Beuerle', 'S', 'H'], ['Julia Braun', 'B', 'C'],
+  ['Lars Czekansky', 'S', 'H'], ['Jochen Dreher', 'S', 'B'], ['Axel Fuchs', 'S', 'C'], ['Christine Gratzl', 'B', 'H'],
+  ['Holger Gratzl', 'B', 'C'], ['Steffen Grimann', 'S', 'H'], ['Erik Grüner', 'S', 'H'], ['Friedemann Heller', 'S', 'C'],
+  ['Steffen Henßler', 'S', 'C'], ['Jonas Keck', 'S', 'B'], ['Jannis Klang', 'S', 'B'], ['Melvin Klang', 'S', 'C'],
+  ['Timo Kühner', 'B', 'B'], ['Diana Liebrich', 'S', 'C'], ['Timo Liebrich', 'S', 'C'], ['Hannes Lohrmann', 'S', 'H'],
+  ['Kiara Maier', 'B', 'H'], ['Jonah Messerle', 'S', 'H'], ['Eva Neuwirth', 'S', 'H'], ['Lisa Obermeier', 'S', 'B'],
+  ['Andreas Polz', 'S', 'C'], ['Jannis Rigl', 'S', 'B'], ['Iris Rösch', 'S', 'H'], ['Silja Rösch', 'B', 'C'],
+  ['Leonie Rösel', 'S', 'H'], ['Seline Sauther', 'S', 'H'], ['Thorsten Schmidt', 'B', 'B'], ['Katja Schreiner', 'S', 'B'],
+  ['Georg Schürle', 'S', 'B'], ['Hannes Schweizer', 'S', 'H'], ['Alexander Skarke', 'B', 'C'], ['Manuel Staudenmaier', 'S', 'H'],
+  ['Felix Stiller', 'S', 'B'], ['Lisa Straubmüller', 'S', 'H'], ['Manuel Vetter', 'S', 'B'], ['Markus Weida', 'B', 'H'],
+  ['Jakob Werner', 'S', 'A'],
+].map(([name, d, lic]) => ({ id: uid(), name, ski: d === 'S', board: d === 'B', lic, on: false }));
+
+const TODOS = VORLAGE.todos, DEFAULT_MAIL = VORLAGE.mail;
+
+let S = { csv: '', course: '', teachers: DEFAULT_TEACHERS, plans: {}, mail: DEFAULT_MAIL, tab: 'board', size: { soft: 8, max: 10 } };
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('Speichern im Browser nicht möglich – bitte Backup nutzen'); } };
+if (S.teachersVersion === 2) { const j = S.teachers.find(t => t.name === 'Jakob Werner'); if (j) j.lic = 'A'; S.teachersVersion = 3; save(); }
+if (S.teachersVersion !== TEACHERS_VERSION) { S.teachers = DEFAULT_TEACHERS; S.teachersVersion = TEACHERS_VERSION; save(); }
+
+let D = { courses: [], people: [] };
+let ctx = {}; // pro Render: Nachschlagetabellen
+
+function ingest() {
+  try { D = S.csv ? Planer.readOrders(S.csv) : { courses: [], people: [] }; }
+  catch { D = { courses: [], people: [] }; }
+  const byCourse = {};
+  D.people.forEach(p => (byCourse[p.course] ||= []).push(p));
+  Object.values(byCourse).forEach(Planer.linkWishes);
+  if (!D.courses.some(c => c.key === S.course)) S.course = D.courses[0]?.key || '';
+}
+const course = () => D.courses.find(c => c.key === S.course);
+const people = () => D.people.filter(p => p.course === S.course);
+const activeTeachers = () => S.teachers.filter(t => t.on);
+
+function plan() {
+  const c = course();
+  if (!c) return null;
+  if (!S.plans[c.key]) { S.plans[c.key] = { date: c.date || c.fallback, groups: [], todo: {} }; autoGroup(S.plans[c.key]); }
+  return S.plans[c.key];
+}
+function autoGroup(pl) {
+  // Lehrkräfte-Paare je Disziplin: reicht es für die Wunschgröße, oder muss bis zur Maximalgröße aufgefüllt werden?
+  // ponytail: wer Ski und Snowboard kann, zählt bei beiden – genügt als Schätzung, Feinschliff per Drag & Drop
+  const t = activeTeachers();
+  const pairs = t.length ? { Ski: Math.floor(t.filter(x => x.ski).length / 2), Snowboard: Math.floor(t.filter(x => x.board).length / 2) } : {};
+  pl.groups = Planer.buildGroups(people(), pl.date, { ...S.size, pairs });
+  Planer.assignTeachers(pl.groups, S.teachers);
+  save();
+}
+// abgemeldete Teilnehmer / nicht verfügbare Lehrkräfte entfernen, Disziplin+Niveau aus Mitgliedern ableiten
+function sync(pl) {
+  const byId = Object.fromEntries(people().map(p => [p.id, p]));
+  const on = new Set(activeTeachers().map(t => t.id));
+  for (const g of pl.groups) {
+    g.members = g.members.filter(id => byId[id]);
+    g.teachers = g.teachers.filter(id => on.has(id));
+    if (g.members.length) {
+      g.disc = Planer.majority(g.members.map(id => byId[id].disc));
+      g.level = Planer.majority(g.members.map(id => byId[id].level));
+    }
+  }
+}
+function buildCtx(pl) {
+  const ps = people();
+  ctx = {
+    pl, byId: Object.fromEntries(ps.map(p => [p.id, p])), tById: Object.fromEntries(S.teachers.map(t => [t.id, t])),
+    gOf: {}, tOf: {}, gById: Object.fromEntries(pl.groups.map(g => [g.id, g])),
+  };
+  pl.groups.forEach(g => { g.members.forEach(id => (ctx.gOf[id] = g.id)); g.teachers.forEach(id => (ctx.tOf[id] = g.id)); });
+  // laufende Nummer in Anzeigereihenfolge (erst Ski, dann Snowboard)
+  ctx.num = {};
+  ['Ski', 'Snowboard'].forEach(d => pl.groups.filter(g => g.disc === d).forEach(g => (ctx.num[g.id] = Object.keys(ctx.num).length + 1)));
+}
+const age = p => Planer.ageAt(p.birth, ctx.pl.date);
+
+function wishInfo(p) {
+  const mine = ctx.gOf[p.id];
+  const items = [
+    ...p.wishes.map(w => ({ name: ctx.byId[w.id]?.name, ok: !!mine && ctx.gOf[w.id] === mine, sure: w.sure })),
+    ...Planer.matchNames(p.note, S.teachers, null).filter(m => m.sure)
+      .map(m => ({ name: 'Lehrkraft ' + ctx.tById[m.id].name, ok: !!mine && ctx.tOf[m.id] === mine, sure: true })),
+  ];
+  return items;
+}
+
+// ---------- Rendering ----------
+function render() {
+  const has = D.courses.length > 0;
+  $('#course').hidden = $('#dateWrap').hidden = !has;
+  $('#course').innerHTML = D.courses.map(c => `<option value="${esc(c.key)}" ${c.key === S.course ? 'selected' : ''}>${esc(c.key)} · ${D.people.filter(p => p.course === c.key).length} TN</option>`).join('');
+  const pl = plan();
+  if (!pl) {
+    $('#tabs').innerHTML = '';
+    $('#main').innerHTML = `<div class="empty"><svg width="48" height="48" viewBox="0 0 34 34" aria-hidden="true"><path d="M5 26 L14 12 L19 19 L22 15 L29 26 Z" fill="var(--accent)"/></svg>
+      <h2>Anmeldungen importieren</h2>
+      <p>Squarespace → Bestellungen → <b>Herunterladen (CSV)</b>. Die Datei hier hineinziehen oder auswählen. Alles bleibt lokal in diesem Browser.</p>
+      <label class="btn primary">orders.csv auswählen<input type="file" accept=".csv,text/csv" hidden data-csv></label></div>`;
+    return;
+  }
+  sync(pl);
+  buildCtx(pl);
+  $('#date').value = pl.date;
+  const pool = people().filter(p => !ctx.gOf[p.id]).length;
+  const tabs = [['board', 'Einteilung', pool || ''], ['list', 'Teilnehmer', people().length], ['teachers', 'Lehrkräfte', activeTeachers().length], ['todo', 'ToDo', TODOS.filter(t => !pl.todo[t.id]).length]];
+  $('#tabs').innerHTML = tabs.map(([id, label, n]) => `<button role="tab" data-tab="${id}" aria-selected="${S.tab === id}">${label}${n !== '' ? `<span class="count">${n}</span>` : ''}</button>`).join('');
+  $('#main').innerHTML = ({ board: renderBoard, list: renderList, teachers: renderTeachers, todo: renderTodo }[S.tab] || renderBoard)(pl);
+}
+
+const BUSES = [[36, 2], [53, 2], [69, 2]]; // Sitzplätze + Zusatzsitze
+function busTile(pl, tn, lk) {
+  const n = tn + lk, b = pl.bus, val = b ? (b.custom ? 'custom' : `${b.seats}+${b.extra}`) : '';
+  const [cls, msg] = !b ? ['', 'Busgröße wählen']
+    : n <= b.seats ? ['ok', `${b.seats - n} Plätze frei`]
+    : n <= b.seats + b.extra ? ['warn', `nur mit ${n - b.seats} Zusatzsitz${n - b.seats > 1 ? 'en' : ''}`]
+    : ['bad', `${n - b.seats - b.extra} Plätze zu wenig`];
+  return `<div class="card stat bus ${cls}"><b>${n}${b ? `<small> / ${b.seats}${b.extra ? '+' + b.extra : ''}</small>` : ''}</b>
+    <span>im Bus (${tn} TN + ${lk} LK)</span>
+    <div class="busrow"><select id="bus" aria-label="Busgröße"><option value="">Bus…</option>
+      ${BUSES.map(([s, e]) => `<option value="${s}+${e}" ${val === `${s}+${e}` ? 'selected' : ''}>Bus ${s}+${e}</option>`).join('')}
+      <option value="custom" ${val === 'custom' ? 'selected' : ''}>Eigene Größe</option></select>
+      ${b?.custom ? `<input type="number" id="busSeats" min="1" max="200" value="${b.seats}" aria-label="Sitzplätze">` : ''}</div>
+    <em>${msg}</em></div>`;
+}
+function stats(pl) {
+  const ps = people(), kids = ps.filter(p => Planer.isKid(p, pl.date)).length, self = ps.filter(p => p.self).length;
+  const ski = ps.filter(p => p.disc === 'Ski').length, t = activeTeachers(), car = t.filter(x => x.car).length;
+  const needed = pl.groups.filter(g => g.members.length).length * 2;
+  return `<div class="stats">${[
+    [ps.length, 'Teilnehmer'], [ski, 'Ski'], [ps.length - ski, 'Snowboard'], [kids, 'Kinder (< 16)'], [ps.length - kids, 'Erwachsene'],
+    [self + car, `Selbstfahrer (${self} TN + ${car} LK)`], [`${t.length}/${needed}`, 'Lehrkräfte da / nötig'],
+  ].map(([v, l]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join('')}${busTile(pl, ps.length - self, t.length - car)}</div>`;
+}
+
+function memberRow(p, disc) {
+  const w = wishInfo(p), ok = w.every(i => i.ok), a = age(p);
+  const tip = w.map(i => `${i.ok ? '✓' : '✗'} ${i.name}${i.sure ? '' : ' (unsicher erkannt)'}`).join('\n');
+  return `<li class="m" draggable="true" data-p="${esc(p.id)}">
+    <span class="dot ${p.level}" title="${p.level}"></span>
+    <span class="nm">${esc(p.name)}</span>
+    <span class="badges">
+      ${disc && p.disc !== disc ? `<span class="b no">${p.disc}</span>` : ''}
+      ${w.length ? `<span class="b wish ${ok ? 'ok' : 'no'}" title="${esc('Wunsch:\n' + tip)}">${ok ? '✓' : '!'} Wunsch</span>` : ''}
+      ${p.self ? '<span class="b" title="Fährt selbst ins Skigebiet">Auto</span>' : ''}
+      ${p.note ? `<span class="b note" title="${esc(p.note)}">Notiz</span>` : ''}
+    </span>
+    <span class="age" title="Alter am Kurstag">${a ?? '?'}</span>
+    <div class="det">${p.note ? `<p class="nt">${esc(p.note)}</p>` : ''}<p>${esc([p.phone, p.disc, p.level, p.birth && 'Jg. ' + p.birth.slice(0, 4)].filter(Boolean).join(' · '))}</p></div>
+  </li>`;
+}
+const byAge = ids => ids.map(id => ctx.byId[id]).sort((a, b) => (age(a) ?? 99) - (age(b) ?? 99));
+const tchip = (t, disc) => `<span class="chip ${disc && !(disc === 'Snowboard' ? t.board : t.ski) ? 'bad' : ''}" draggable="true" data-t="${t.id}">${esc(t.name)}<small class="lic">${LIC_NAME[t.lic]}</small>${t.car ? '<small>Auto</small>' : ''}</span>`;
+
+function warnings(g) {
+  const ms = g.members.map(id => ctx.byId[id]), n = ms.length, t = g.teachers.length, w = [];
+  if (n > S.size.max) w.push(`${n} Teilnehmer – maximal ${S.size.max} pro Gruppe`);
+  if (n && t < 2) w.push(t ? 'Nur eine Lehrkraft (2 vorgesehen)' : 'Noch keine Lehrkraft');
+  const lv = new Set(ms.map(p => p.level));
+  if (lv.has('Rookie') && lv.has('Pro')) w.push('Rookie und Pro in einer Gruppe');
+  if (new Set(ms.map(p => p.disc)).size > 1) w.push('Ski und Snowboard gemischt');
+  g.teachers.map(id => ctx.tById[id]).filter(x => !(g.disc === 'Snowboard' ? x.board : x.ski)).forEach(x => w.push(`${x.name} unterrichtet kein ${g.disc}`));
+  const open = ms.flatMap(p => wishInfo(p).filter(i => !i.ok).map(i => `${p.name} → ${i.name}`));
+  if (open.length) w.push('Wunsch offen: ' + open.join(', '));
+  return w;
+}
+
+function groupCard(g) {
+  const ms = byAge(g.members), ages = ms.map(age).filter(a => a != null), w = warnings(g);
+  const self = ms.filter(p => p.self).length, levels = Planer.LEVELS.filter(l => ms.some(p => p.level === l));
+  return `<article class="card group" data-drop="${g.id}">
+    <header>
+      <span class="gno" title="Gruppe ${ctx.num[g.id]}">${ctx.num[g.id]}</span>
+      <span class="lv">${levels.map(l => `<span class="dot ${l}" title="${l}"></span>`).join('')}</span>
+      <h3 contenteditable="plaintext-only" spellcheck="false" data-title="${g.id}" title="Zum Umbenennen klicken">${esc(g.title)}</h3>
+      <span class="cnt ${ms.length > S.size.max ? 'over' : ms.length > S.size.soft ? 'soft' : ''}" title="Wunschgröße ${S.size.soft}, maximal ${S.size.max}"><span class="scr">${ms.length}/${ms.length > S.size.soft ? S.size.max : S.size.soft}</span><span class="prt">${ms.length} Teilnehmer</span></span>
+      ${ms.length || g.teachers.length ? '' : `<button class="icon" data-del="${g.id}" title="Leere Gruppe löschen" aria-label="Gruppe löschen">×</button>`}
+    </header>
+    <div class="sub">${ages.length ? `${Math.min(...ages)}–${Math.max(...ages)} Jahre` : 'Noch leer'}${self ? ` · ${self} Selbstfahrer` : ''}</div>
+    <div class="teachers">${g.teachers.map(id => tchip(ctx.tById[id], g.disc)).join('') || '<span class="hint">Lehrkräfte hierher ziehen</span>'}</div>
+    <ul class="members">${ms.map(p => memberRow(p, g.disc)).join('') || '<li class="hint">Teilnehmer hierher ziehen</li>'}</ul>
+    ${w.length ? `<footer>${w.map(x => `<div>${esc(x)}</div>`).join('')}</footer>` : ''}
+  </article>`;
+}
+
+function renderBoard(pl) {
+  const pool = byAge(people().filter(p => !ctx.gOf[p.id]).map(p => p.id));
+  const freeT = activeTeachers().filter(t => !ctx.tOf[t.id]);
+  const section = d => {
+    const gs = pl.groups.filter(g => g.disc === d);
+    return gs.length ? `<h2>${d} · ${gs.reduce((s, g) => s + g.members.length, 0)} Teilnehmer</h2><div class="grid">${gs.map(groupCard).join('')}</div>` : '';
+  };
+  return `${stats(pl)}
+  <div class="toolbar">
+    <div class="legend"><span><i class="dot Rookie"></i>Rookie</span><span><i class="dot Advanced"></i>Advanced</span><span><i class="dot Pro"></i>Pro</span><span>Namen anklicken für Details · ziehen zum Verschieben</span></div>
+    <div class="actions">
+      <label class="sizefield" title="Gruppen werden auf die Wunschgröße geplant. Nur wenn dafür zu wenige Lehrkräfte da sind, wird bis zur Maximalgröße aufgefüllt.">
+        Gruppengröße <input type="number" id="soft" min="2" max="30" value="${S.size.soft}" aria-label="Wunschgröße">
+        bis max. <input type="number" id="max" min="2" max="30" value="${S.size.max}" aria-label="Maximalgröße"></label>
+      <button class="btn" data-act="auto">Neu einteilen</button>
+      <button class="btn" data-act="teach">Lehrkräfte neu verteilen</button>
+      <button class="btn" data-act="add">+ Gruppe</button>
+      <button class="btn" data-act="print">Drucken / PDF</button>
+    </div>
+  </div>
+  <div class="pools">
+    ${pool.length ? `<article class="card group pool" data-drop="pool"><header><h3>Noch nicht eingeteilt</h3><span class="cnt over">${pool.length}</span></header>
+      <div class="sub">Neue Anmeldungen landen hier. In eine Gruppe ziehen.</div><ul class="members">${pool.map(p => memberRow(p)).join('')}</ul></article>` : ''}
+    <div class="card tpool" data-drop="tpool"><h3>Freie Lehrkräfte</h3><div class="teachers">${freeT.map(t => tchip(t)).join('') || (activeTeachers().length
+      ? '<span class="hint">Alle verfügbaren Lehrkräfte sind eingeteilt. Hierher ziehen, um jemanden aus einer Gruppe zu nehmen.</span>'
+      : '<span class="hint">Noch niemand als „dabei“ markiert. Im Tab Lehrkräfte ankreuzen oder die Verfügbarkeit aus der Tabelle einfügen.</span> <button class="btn" data-tab="teachers">Lehrkräfte auswählen</button>')}</div></div>
+  </div>
+  ${section('Ski')}${section('Snowboard')}`;
+}
+
+function renderList(pl) {
+  const rows = people().slice().sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return `${stats(pl)}
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Name, Notiz, E-Mail suchen…" aria-label="Suchen" style="flex:1;max-width:340px">
+    <div class="actions"><button class="btn" data-act="mails">E-Mail-Adressen kopieren</button><button class="btn" data-act="print">Drucken / PDF</button></div>
+  </div>
+  <div class="card tablewrap"><table>
+    <thead><tr><th>Name</th><th>Alter</th><th>Disziplin</th><th>Gruppe</th><th>Anreise</th><th>Telefon</th><th class="no-print">E-Mail</th><th>Bemerkung</th></tr></thead>
+    <tbody>${rows.map(p => `<tr data-s="${esc((p.name + ' ' + p.note + ' ' + p.email).toLowerCase())}">
+      <td class="nowrap"><b>${esc(p.name)}</b></td><td>${age(p) ?? '?'}</td>
+      <td class="nowrap"><span class="dot ${p.level}"></span> ${p.disc} · ${p.level}</td>
+      <td title="${esc(ctx.gById[ctx.gOf[p.id]]?.title || '')}"><b>${ctx.num[ctx.gOf[p.id]] ?? '–'}</b></td>
+      <td>${p.self ? 'Auto' : 'Bus'}</td><td class="nowrap">${esc(p.phone)}</td><td class="no-print">${esc(p.email)}</td><td class="note">${esc(p.note)}</td></tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+function renderTeachers(pl) {
+  const on = activeTeachers().length, needed = pl.groups.filter(g => g.members.length).length * 2;
+  return `<div class="toolbar">
+    <div class="legend"><span>${on} von ${S.teachers.length} dabei · ${needed} nötig für ${needed / 2} Gruppen (2 pro Gruppe)</span>
+      <span>Verfügbarkeit übernehmen: Spalten Name, Vorname und den Termin in der Tabelle markieren, kopieren und hier mit ⌘V / Strg+V einfügen</span></div>
+    <div class="actions"><button class="btn" data-act="allT">Alle dabei</button><button class="btn" data-act="noneT">Keine</button><button class="btn" data-act="addT">+ Lehrkraft</button><button class="btn primary" data-act="teach">Auf Gruppen verteilen</button></div>
+  </div>
+  <div class="card tablewrap"><table class="tt">
+    <thead><tr><th>Dabei</th><th>Name</th><th>Ski</th><th>Snowboard</th><th>Ausbildung</th><th title="Reist selbst an, braucht keinen Busplatz">Auto</th><th></th></tr></thead>
+    <tbody>${S.teachers.map(t => `<tr data-id="${t.id}">
+      <td><input type="checkbox" data-f="on" ${t.on ? 'checked' : ''} aria-label="Dabei"></td>
+      <td><input type="text" data-f="name" value="${esc(t.name)}" aria-label="Name"></td>
+      <td><input type="checkbox" data-f="ski" ${t.ski ? 'checked' : ''} aria-label="Ski"></td>
+      <td><input type="checkbox" data-f="board" ${t.board ? 'checked' : ''} aria-label="Snowboard"></td>
+      <td><select data-f="lic" aria-label="Ausbildung">${LIC.map(l => `<option value="${l}" ${t.lic === l ? 'selected' : ''}>${LIC_NAME[l]}</option>`).join('')}</select></td>
+      <td><input type="checkbox" data-f="car" ${t.car ? 'checked' : ''} aria-label="Reist selbst an"></td>
+      <td><button class="icon" data-delt="${t.id}" title="Entfernen" aria-label="Entfernen">×</button></td></tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+function renderTodo(pl) {
+  const today = new Date().toISOString().slice(0, 10);
+  const dayOf = n => { const d = new Date(pl.date + 'T12:00'); d.setDate(d.getDate() + n); return d; };
+  const rel = n => (n === 0 ? 'Kurstag' : n === -1 ? 'Vortag' : `${-n} Tage vorher`);
+  return `<div class="card"><ul class="todos">${TODOS.map(t => {
+    const d = dayOf(t.days), done = !!pl.todo[t.id], late = !done && d.toISOString().slice(0, 10) < today;
+    return `<li class="todo ${done ? 'done' : ''} ${late ? 'late' : ''}"><label>
+      <input type="checkbox" data-todo="${t.id}" ${done ? 'checked' : ''}>
+      <div><b>${esc(t.title)}</b>${t.text ? `<small>${esc(t.text)}</small>` : ''}</div>
+      <time>${t.when || rel(t.days)}<br>${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</time></label></li>`;
+  }).join('')}</ul></div>
+  <div class="card mail">
+    <h3>Notizen</h3>
+    <textarea id="notes" class="notes" aria-label="Notizen" placeholder="Absprachen, Telefonnummern, offene Fragen …">${esc(pl.notes || '')}</textarea>
+  </div>
+  <div class="card mail">
+    <h3>Info-Mail an alle Teilnehmer</h3>
+    <textarea id="mailText" aria-label="Mail-Text">${esc(S.mail)}</textarea>
+    <div class="actions" style="margin-top:10px"><button class="btn primary" data-act="copyMail">Text kopieren</button><button class="btn" data-act="mails">E-Mail-Adressen kopieren (für BCC)</button></div>
+  </div>`;
+}
+
+// ---------- Aktionen ----------
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const a = Object.assign(document.createElement('textarea'), { value: text }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
+  toast(msg);
+}
+function importCSV(text) {
+  if (!/Product Form: Name/.test(text.slice(0, 5000))) return toast('Das sieht nicht nach dem Squarespace-Bestellexport aus.');
+  const before = new Set(people().map(p => p.id));
+  S.csv = text; ingest();
+  const fresh = people().filter(p => !before.has(p.id)).length;
+  save(); render();
+  toast(`${people().length} Anmeldungen für ${S.course.split(' |')[0]} geladen${before.size && fresh ? ` · ${fresh} neu (noch nicht eingeteilt)` : ''}`);
+}
+function readFile(file) {
+  if (!file) return;
+  file.text().then(text => {
+    if (/\.json$/i.test(file.name)) {
+      try { S = Object.assign(S, JSON.parse(text)); ingest(); save(); render(); toast('Backup geladen'); }
+      catch { toast('Backup-Datei konnte nicht gelesen werden'); }
+    } else importCSV(text);
+  });
+}
+function move(kind, id, target) {
+  const pl = plan(), key = kind === 'p' ? 'members' : 'teachers';
+  pl.groups.forEach(g => (g[key] = g[key].filter(x => x !== id)));
+  const g = pl.groups.find(g => g.id === target);
+  if (g) g[key].push(id);
+  save(); render();
+}
+
+const ACT = {
+  auto() { if (confirm('Alle Gruppen neu berechnen? Manuelle Änderungen gehen dabei verloren.')) { autoGroup(plan()); render(); toast('Neu eingeteilt'); } },
+  teach() { Planer.assignTeachers(plan().groups, S.teachers); save(); S.tab = 'board'; render(); toast('Lehrkräfte verteilt'); },
+  add() { plan().groups.push({ id: uid(), title: 'Neue Gruppe', disc: 'Ski', level: 'Rookie', members: [], teachers: [] }); save(); render(); },
+  allT() { S.teachers.forEach(t => (t.on = true)); save(); render(); },
+  noneT() { S.teachers.forEach(t => (t.on = false)); save(); render(); },
+  addT() { S.teachers.push({ id: uid(), name: '', ski: true, board: false, lic: 'H', on: true }); save(); render(); document.querySelector('.tt tr:last-child input[type=text]').focus(); },
+  print() { print(); },
+  mails() { const m = [...new Set(people().map(p => p.email.toLowerCase()).filter(Boolean))]; copy(m.join(', '), `${m.length} E-Mail-Adressen kopiert`); },
+  copyMail() { copy(S.mail, 'Mail-Text kopiert'); },
+};
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab],[data-act],[data-del],[data-delt],.m');
+  if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; save(); render(); }
+  else if (t.dataset.act) ACT[t.dataset.act]();
+  else if (t.dataset.del) { const pl = plan(); pl.groups = pl.groups.filter(g => g.id !== t.dataset.del); save(); render(); }
+  else if (t.dataset.delt) { const x = S.teachers.find(x => x.id === t.dataset.delt); if (confirm(`${x.name || 'Lehrkraft'} entfernen?`)) { S.teachers = S.teachers.filter(y => y !== x); save(); render(); } }
+  else t.classList.toggle('open');
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.id === 'course') { S.course = el.value; save(); render(); }
+  else if (el.id === 'date' && el.value) { plan().date = el.value; save(); render(); }
+  else if (el.id === 'soft' || el.id === 'max') {
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(+v) || lo));
+    const max = clamp($('#max').value, 2, 30), soft = clamp($('#soft').value, 2, max);
+    S.size = { soft, max }; save();
+    ACT.auto(); render();
+  }
+  else if (el.id === 'csvFile' || el.id === 'backupFile' || el.hasAttribute('data-csv')) { readFile(el.files[0]); el.value = ''; el.closest('details')?.removeAttribute('open'); }
+  else if (el.id === 'bus') {
+    const [seats, extra] = el.value.split('+').map(Number);
+    plan().bus = !el.value ? null : el.value === 'custom' ? { seats: plan().bus?.seats || 50, extra: 0, custom: true } : { seats, extra };
+    save(); render();
+  }
+  else if (el.id === 'busSeats') { plan().bus = { seats: Math.max(1, Math.round(+el.value) || 1), extra: 0, custom: true }; save(); render(); }
+  else if (el.dataset.todo) { plan().todo[el.dataset.todo] = el.checked; save(); render(); }
+  else if (el.dataset.f) {
+    const t = S.teachers.find(t => t.id === el.closest('tr').dataset.id);
+    t[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value.trim();
+    save(); if (el.type !== 'text') render();
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'mailText') { S.mail = e.target.value; save(); }
+  if (e.target.id === 'notes') { plan().notes = e.target.value; save(); }
+  if (e.target.id === 'q') { const q = e.target.value.toLowerCase(); document.querySelectorAll('tr[data-s]').forEach(r => (r.hidden = !r.dataset.s.includes(q))); }
+});
+document.addEventListener('focusout', e => {
+  const id = e.target.dataset?.title;
+  if (!id) return;
+  const g = plan().groups.find(g => g.id === id), v = e.target.textContent.trim();
+  if (g && v && v !== g.title) { g.title = v; save(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.title) { e.preventDefault(); e.target.blur(); } });
+
+// Drag & Drop: Teilnehmer, Lehrkräfte und Dateien
+document.addEventListener('dragstart', e => {
+  const el = e.target.closest?.('[data-p],[data-t]');
+  if (!el) return;
+  e.dataTransfer.setData('text/plain', el.dataset.p ? 'p:' + el.dataset.p : 't:' + el.dataset.t);
+  e.dataTransfer.effectAllowed = 'move';
+});
+document.addEventListener('dragover', e => {
+  e.preventDefault();
+  const files = e.dataTransfer.types.includes('Files');
+  document.body.classList.toggle('dragging', files);
+  document.querySelectorAll('.over').forEach(x => x.classList.remove('over'));
+  if (!files) e.target.closest('[data-drop]')?.classList.add('over');
+});
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dragging'); });
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  document.body.classList.remove('dragging');
+  document.querySelectorAll('.over').forEach(x => x.classList.remove('over'));
+  if (e.dataTransfer.files.length) return readFile(e.dataTransfer.files[0]);
+  const zone = e.target.closest('[data-drop]'), [kind, ...rest] = e.dataTransfer.getData('text/plain').split(':');
+  if (!zone || !rest.length) return;
+  const id = rest.join(':'), target = zone.dataset.drop;
+  if (kind === 'p' && target === 'tpool') return;
+  if (kind === 't' && target === 'pool') return;
+  move(kind, id, target);
+});
+
+// Verfügbarkeit aus Excel/Sheets einfügen (überall außer in Eingabefeldern)
+document.addEventListener('paste', e => {
+  if (e.target.closest('input,textarea,select')) return;
+  const text = e.clipboardData.getData('text/plain');
+  if (!text.includes('\t')) return;
+  e.preventDefault();
+  const { on, fresh, rows } = Planer.readAvailability(text, S.teachers);
+  if (!on.size && !fresh.length) return toast(rows ? 'Keine Kreuze gefunden – Spalte mit dem Termin mitkopieren' : 'Eingefügter Text nicht erkannt');
+  S.teachers.forEach(t => (t.on = on.has(t.id)));
+  fresh.forEach(name => S.teachers.push({ id: uid(), name, ski: true, board: false, lic: 'H', on: true }));
+  S.tab = 'teachers'; save(); render();
+  toast(`${on.size + fresh.length} Lehrkräfte dabei${fresh.length ? ` · neu als Helfer: ${fresh.join(', ')}` : ''}`);
+});
+
+// Drucken (Button oder ⌘P): immer Einteilung + Teilnehmerliste, je ca. eine A4-Seite
+addEventListener('beforeprint', () => {
+  const pl = plan();
+  if (!pl) return;
+  const head = what => `<div class="print-head">${esc(course().key.split(' |')[0])} · ${what}</div>`;
+  $('#main').innerHTML = head('Gruppeneinteilung') + renderBoard(pl) + `<div class="print-break">${head('Teilnehmerliste')}${renderList(pl)}</div>`;
+});
+addEventListener('afterprint', render);
+
+$('#backup').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
+  a.download = `skikurs-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  $('.menu').removeAttribute('open');
+});
+
+$('#version').textContent = VORLAGE.name;
+document.title = `Skikurs-Planer · ${VORLAGE.name}`;
+ingest();
+render();
+</script>
+</body>
+</html>
