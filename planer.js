@@ -61,7 +61,7 @@ function readOrders(text) {
     seen[id] = (seen[id] || 0) + 1;
     if (seen[id] > 1) id += `-${seen[id]}`;
     people.push({
-      id, course: key, order: c.order(r) || c.order(order), name,
+      id, course: key, order: c.order(r) || c.order(order), name, created: created.slice(0, 10),
       birth: y > 1900 && mo && d ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '',
       variant: c.variant(r),
       disc: /snow/i.test(c.disc(r)) ? 'Snowboard' : 'Ski',
@@ -73,6 +73,27 @@ function readOrders(text) {
   }
   const when = k => k.date || k.fallback;
   return { courses: Object.values(courses).sort((a, b) => when(b).localeCompare(when(a))), people };
+}
+
+// Von Hand änderbare Felder. Änderungen liegen getrennt von der CSV und überstehen deshalb jeden neuen Import.
+const FIELDS = ['name', 'birth', 'disc', 'level', 'self', 'phone', 'email', 'note'];
+const plain = v => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : v);
+
+function applyEdits(people, edits, manual) {
+  return [...people.map(p => ({ ...p, ...edits[p.id] })), ...manual.map(p => ({ ...p, wishes: [] }))];
+}
+
+// Was ist in der neuen CSV anders als in der bisherigen?
+function diffPeople(before, after) {
+  const a = new Map(before.map(p => [p.id, p])), b = new Map(after.map(p => [p.id, p]));
+  return {
+    added: after.filter(p => !a.has(p.id)),
+    removed: before.filter(p => !b.has(p.id)),
+    changed: after.filter(p => a.has(p.id)).map(p => {
+      const old = a.get(p.id);
+      return { p, old, fields: FIELDS.filter(f => plain(old[f]) !== plain(p[f])) };
+    }).filter(x => x.fields.length),
+  };
 }
 
 function ageAt(birth, date) {
@@ -214,7 +235,7 @@ function readAvailability(text, teachers) {
   return { on, fresh, rows };
 }
 
-const Planer = { MAX_TN, LEVELS, LIC, parseCSV, readAvailability, readOrders, ageAt, isKid, matchNames, linkWishes, majority, buildGroups, assignTeachers };
+const Planer = { MAX_TN, LEVELS, LIC, FIELDS, plain, applyEdits, diffPeople, parseCSV, readAvailability, readOrders, ageAt, isKid, matchNames, linkWishes, majority, buildGroups, assignTeachers };
 if (typeof module !== 'undefined') module.exports = Planer;
 
 function selfTest(file) {
@@ -270,6 +291,16 @@ function selfTest(file) {
   const rk = (id, birth) => ({ id, birth, disc: 'Ski', level: 'Rookie', variant: '', wishes: [] });
   assert.strictEqual(buildGroups([rk('k', '2018-01-01'), rk('e', '1980-01-01')], courses[0].date).length, 2);
   assert(!groups.some(g => g.teachers.includes('x')));
+  // Änderungen von Hand liegen über der CSV; der Vergleich zweier CSV-Stände findet neu / weg / geändert
+  const eh = by('Emil Huber'), hand = { id: 'm-1', manual: true, course: K, name: 'Hand Angelegt', disc: 'Ski', level: 'Pro', note: '' };
+  const mixed = applyEdits(ps, { [eh.id]: { level: 'Pro' } }, [hand]);
+  assert.strictEqual(mixed.length, ps.length + 1);
+  assert.strictEqual(mixed.find(p => p.id === eh.id).level, 'Pro');
+  assert.strictEqual(eh.level, 'Advanced', 'CSV-Daten bleiben unverändert');
+  const d = diffPeople(ps, [...ps.filter(p => p.name !== 'Bo Arder').map(p => (p === eh ? { ...p, level: 'Pro', note: p.note.replace(/\n/g, '\r\n') } : p)), hand]);
+  assert.deepStrictEqual([d.added.map(p => p.name), d.removed.map(p => p.name), d.changed.map(x => [x.p.name, x.fields])],
+    [['Hand Angelegt'], ['Bo Arder'], [['Emil Huber', ['level']]]]);
+  assert.deepStrictEqual(diffPeople(ps, ps), { added: [], removed: [], changed: [] });
   const team = [{ id: 'a', name: 'Jannis Klang' }, { id: 'b', name: 'Melvin Klang' }, { id: 'c', name: 'Timo Liebrich' }];
   const av = readAvailability('Name\tVorname\t"Tageskurs\nAlpin"\nKlang\tJannis\t\nKlang\tMelvin\tX\nLiebrich\tTimo\tx\nHeller\tDaniela\tX\nNeu\tOhne\t\nAnzahl\t\t23\n', team);
   assert([...av.on].join() === 'b,c' && av.fresh.join() === 'Daniela Heller', 'Verfügbarkeit');

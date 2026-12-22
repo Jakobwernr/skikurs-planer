@@ -156,16 +156,35 @@ body.dragging .empty { border-color: var(--accent); }
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(20px); opacity: 0; transition: .2s; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 13px; pointer-events: none; max-width: calc(100vw - 32px); }
 #toast.show { opacity: 1; transform: translateX(-50%); }
 .print-head, .prt { display: none; }
+.stand { margin-left: auto; align-self: center; padding-left: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.stand b { color: var(--warn); }
+.btn.sm { padding: 2px 8px; font-size: 12px; border-radius: 8px; }
+.det .btn { margin: 4px 0 2px; }
+dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+dialog::backdrop { background: rgba(10, 16, 32, .5); }
+dialog h3 { margin: 0 0 14px; font-size: 17px; }
+dialog h4 { margin: 14px 0 4px; font-size: 13px; }
+dialog ul { margin: 0; padding-left: 18px; }
+dialog li { margin: 4px 0; }
+.dlgwarn { color: var(--warn); }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fields label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+.fields input, .fields select, .fields textarea { width: 100%; font-size: 14px; color: var(--text); }
+.fields .full { grid-column: 1 / -1; }
+.fields textarea { min-height: 80px; }
+.dlgbtns { display: flex; flex-direction: row-reverse; gap: 8px; margin-top: 18px; }
+.dlgbtns .left { margin-right: auto; }
 
 @media (max-width: 640px) {
   .controls { width: 100%; }
   .controls select { flex: 1; }
+  .fields { grid-template-columns: 1fr; }
 }
 @page { size: A4; margin: 10mm; }
 @media print {
   :root:not(#_) { --bg: #fff; --surface: #fff; --surface-2: #f3f4f6; --text: #000; --muted: #555; --border: #ccc; --warn: #8a4b00; --warn-soft: #fff4dc; --accent-soft: #eef2f7; --rookie: #1d64e0; --advanced: #d42d2d; --pro: #111; --shadow: none; }
   .top, .toolbar, .tpool, .hint, .icon, .stats, .badges .b.note, .no-print, .mail, .det,
-  .b.wish, .group .sub, .group footer, .chip .lic, .scr { display: none !important; }
+  .b.wish, .b.mis, dialog, .group .sub, .group footer, .chip .lic, .scr { display: none !important; }
   .prt { display: inline; }
   .cnt, .cnt.soft, .cnt.over { background: none; color: var(--muted); font-weight: 400; }
   body { font-size: 8.5pt; line-height: 1.3; background: #fff; }
@@ -221,6 +240,7 @@ body.dragging .empty { border-color: var(--accent); }
   <nav class="wrap tabs" id="tabs" role="tablist"></nav>
 </header>
 <main class="wrap" id="main"></main>
+<dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
 
 <script src="planer.js"></script>
@@ -252,7 +272,7 @@ const DEFAULT_TEACHERS = [
 
 const TODOS = VORLAGE.todos, DEFAULT_MAIL = VORLAGE.mail;
 
-let S = { csv: '', course: '', teachers: DEFAULT_TEACHERS, plans: {}, mail: DEFAULT_MAIL, tab: 'board', size: { soft: 8, max: 10 } };
+let S = { csv: '', course: '', teachers: DEFAULT_TEACHERS, plans: {}, mail: DEFAULT_MAIL, tab: 'board', size: { soft: 8, max: 10 }, edits: {}, manual: [], csvDate: 0 };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('Speichern im Browser nicht möglich – bitte Backup nutzen'); } };
 if (S.teachersVersion === 2) { const j = S.teachers.find(t => t.name === 'Jakob Werner'); if (j) j.lic = 'A'; S.teachersVersion = 3; save(); }
@@ -264,6 +284,8 @@ let ctx = {}; // pro Render: Nachschlagetabellen
 function ingest() {
   try { D = S.csv ? Planer.readOrders(S.csv) : { courses: [], people: [] }; }
   catch { D = { courses: [], people: [] }; }
+  D.raw = Object.fromEntries(D.people.map(p => [p.id, p])); // Stand laut CSV, ohne Änderungen von Hand
+  D.people = Planer.applyEdits(D.people, S.edits, S.manual);
   const byCourse = {};
   D.people.forEach(p => (byCourse[p.course] ||= []).push(p));
   Object.values(byCourse).forEach(Planer.linkWishes);
@@ -343,8 +365,18 @@ function render() {
   $('#date').value = pl.date;
   const pool = people().filter(p => !ctx.gOf[p.id]).length;
   const tabs = [['board', 'Einteilung', pool || ''], ['list', 'Teilnehmer', people().length], ['teachers', 'Lehrkräfte', activeTeachers().length], ['todo', 'ToDo', TODOS.filter(t => !pl.todo[t.id]).length]];
-  $('#tabs').innerHTML = tabs.map(([id, label, n]) => `<button role="tab" data-tab="${id}" aria-selected="${S.tab === id}">${label}${n !== '' ? `<span class="count">${n}</span>` : ''}</button>`).join('');
+  $('#tabs').innerHTML = tabs.map(([id, label, n]) => `<button role="tab" data-tab="${id}" aria-selected="${S.tab === id}">${label}${n !== '' ? `<span class="count">${n}</span>` : ''}</button>`).join('') + `<span class="stand">${stand(pool)}</span>`;
   $('#main').innerHTML = ({ board: renderBoard, list: renderList, teachers: renderTeachers, todo: renderTodo }[S.tab] || renderBoard)(pl);
+}
+
+const deDate = iso => iso.split('-').reverse().join('.');
+function stand(pool) {
+  const last = people().map(p => p.created || '').sort().pop();
+  return [
+    S.csvDate && `CSV vom ${new Date(S.csvDate).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`,
+    last && `letzte Buchung ${deDate(last)}`,
+    pool ? `<b>${pool} noch nicht eingeteilt</b>` : 'alle eingeteilt',
+  ].filter(Boolean).join(' · ');
 }
 
 const BUSES = [[36, 2], [53, 2], [69, 2]]; // Sitzplätze + Zusatzsitze
@@ -372,20 +404,21 @@ function stats(pl) {
   ].map(([v, l]) => `<div class="card stat"><b>${v}</b><span>${l}</span></div>`).join('')}${busTile(pl, ps.length - self, t.length - car)}</div>`;
 }
 
-function memberRow(p, disc) {
+function memberRow(p, g) {
   const w = wishInfo(p), ok = w.every(i => i.ok), a = age(p);
   const tip = w.map(i => `${i.ok ? '✓' : '✗'} ${i.name}${i.sure ? '' : ' (unsicher erkannt)'}`).join('\n');
   return `<li class="m" draggable="true" data-p="${esc(p.id)}">
     <span class="dot ${p.level}" title="${p.level}"></span>
     <span class="nm">${esc(p.name)}</span>
     <span class="badges">
-      ${disc && p.disc !== disc ? `<span class="b no">${p.disc}</span>` : ''}
+      ${g && p.disc !== g.disc ? `<span class="b no mis" title="Gruppe ist ${g.disc}">${p.disc}</span>` : ''}
+      ${g && p.level !== g.level ? `<span class="b no mis" title="Die meisten in der Gruppe sind ${g.level}">${p.level}</span>` : ''}
       ${w.length ? `<span class="b wish ${ok ? 'ok' : 'no'}" title="${esc('Wunsch:\n' + tip)}">${ok ? '✓' : '!'} Wunsch</span>` : ''}
       ${p.self ? '<span class="b" title="Fährt selbst ins Skigebiet">Auto</span>' : ''}
       ${p.note ? `<span class="b note" title="${esc(p.note)}">Notiz</span>` : ''}
     </span>
     <span class="age" title="Alter am Kurstag">${a ?? '?'}</span>
-    <div class="det">${p.note ? `<p class="nt">${esc(p.note)}</p>` : ''}<p>${esc([p.phone, p.disc, p.level, p.birth && 'Jg. ' + p.birth.slice(0, 4)].filter(Boolean).join(' · '))}</p></div>
+    <div class="det">${p.note ? `<p class="nt">${esc(p.note)}</p>` : ''}<p>${esc([p.phone, p.disc, p.level, p.birth && 'Jg. ' + p.birth.slice(0, 4)].filter(Boolean).join(' · '))}</p><button class="btn sm" data-edit="${esc(p.id)}">Bearbeiten</button></div>
   </li>`;
 }
 const byAge = ids => ids.map(id => ctx.byId[id]).sort((a, b) => (age(a) ?? 99) - (age(b) ?? 99));
@@ -417,7 +450,7 @@ function groupCard(g) {
     </header>
     <div class="sub">${ages.length ? `${Math.min(...ages)}–${Math.max(...ages)} Jahre` : 'Noch leer'}${self ? ` · ${self} Selbstfahrer` : ''}</div>
     <div class="teachers">${g.teachers.map(id => tchip(ctx.tById[id], g.disc)).join('') || '<span class="hint">Lehrkräfte hierher ziehen</span>'}</div>
-    <ul class="members">${ms.map(p => memberRow(p, g.disc)).join('') || '<li class="hint">Teilnehmer hierher ziehen</li>'}</ul>
+    <ul class="members">${ms.map(p => memberRow(p, g)).join('') || '<li class="hint">Teilnehmer hierher ziehen</li>'}</ul>
     ${w.length ? `<footer>${w.map(x => `<div>${esc(x)}</div>`).join('')}</footer>` : ''}
   </article>`;
 }
@@ -457,12 +490,13 @@ function renderList(pl) {
   return `${stats(pl)}
   <div class="toolbar">
     <input type="search" id="q" placeholder="Name, Notiz, E-Mail suchen…" aria-label="Suchen" style="flex:1;max-width:340px">
-    <div class="actions"><button class="btn" data-act="mails">E-Mail-Adressen kopieren</button><button class="btn" data-act="print">Drucken / PDF</button></div>
+    <div class="actions"><button class="btn primary" data-act="addP">+ Teilnehmer</button><button class="btn" data-act="mails">E-Mail-Adressen kopieren</button><button class="btn" data-act="print">Drucken / PDF</button></div>
   </div>
   <div class="card tablewrap"><table>
-    <thead><tr><th>Name</th><th>Alter</th><th>Disziplin</th><th>Gruppe</th><th>Anreise</th><th>Telefon</th><th class="no-print">E-Mail</th><th>Bemerkung</th></tr></thead>
+    <thead><tr><th class="no-print"></th><th>Name</th><th>Alter</th><th>Disziplin</th><th>Gruppe</th><th>Anreise</th><th>Telefon</th><th class="no-print">E-Mail</th><th>Bemerkung</th></tr></thead>
     <tbody>${rows.map(p => `<tr data-s="${esc((p.name + ' ' + p.note + ' ' + p.email).toLowerCase())}">
-      <td class="nowrap"><b>${esc(p.name)}</b></td><td>${age(p) ?? '?'}</td>
+      <td class="no-print"><button class="btn sm" data-edit="${esc(p.id)}" aria-label="${esc(p.name)} bearbeiten">Bearbeiten</button></td>
+      <td class="nowrap"><b>${esc(p.name)}</b>${p.manual ? ' <span class="b no-print">von Hand</span>' : S.edits[p.id] ? ` <span class="b no-print" title="Geändert: ${esc(Object.keys(S.edits[p.id]).map(f => LABEL[f]).join(', '))}">geändert</span>` : ''}</td><td>${age(p) ?? '?'}</td>
       <td class="nowrap"><span class="dot ${p.level}"></span> ${p.disc} · ${p.level}</td>
       <td title="${esc(ctx.gById[ctx.gOf[p.id]]?.title || '')}"><b>${ctx.num[ctx.gOf[p.id]] ?? '–'}</b></td>
       <td>${p.self ? 'Auto' : 'Bus'}</td><td class="nowrap">${esc(p.phone)}</td><td class="no-print">${esc(p.email)}</td><td class="note">${esc(p.note)}</td></tr>`).join('')}</tbody>
@@ -522,21 +556,109 @@ async function copy(text, msg) {
   catch { const a = Object.assign(document.createElement('textarea'), { value: text }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
   toast(msg);
 }
-function importCSV(text) {
+const LABEL = { name: 'Name', birth: 'Geburtsdatum', disc: 'Disziplin', level: 'Kursklasse', self: 'Anreise', phone: 'Telefon', email: 'E-Mail', note: 'Bemerkung' };
+const shown = (f, v) => esc(f === 'self' ? (v ? 'Auto' : 'Bus') : f === 'birth' && v ? deDate(v) : v || '–');
+
+// OK-Button steht im HTML zuerst (Enter löst ihn aus), CSS dreht die Reihenfolge um
+function dialog(html, onSubmit) {
+  const d = $('#dlg');
+  d.innerHTML = `<form method="dialog">${html}</form>`;
+  const form = d.firstElementChild;
+  form.onsubmit = e => onSubmit?.(e.submitter?.value, form, e);
+  d.showModal();
+  return form;
+}
+
+// Teilnehmer ändern oder (ohne id) von Hand anlegen. Die Gruppen bleiben stehen, nur die gewählte Gruppe ändert sich.
+function editPerson(id) {
+  const p = id ? ctx.byId[id] : { name: '', birth: '', disc: 'Ski', level: 'Rookie', self: false, phone: '', email: '', note: '' };
+  const cur = (id && ctx.gOf[id]) || 'pool', raw = D.raw[id];
+  const opt = (v, label, sel) => `<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(label)}</option>`;
+  const input = (f, type = 'text', attr = '') => `<label>${LABEL[f]}<input type="${type}" name="${f}" value="${esc(p[f])}" ${attr}></label>`;
+  const groups = Object.keys(ctx.num).sort((a, b) => ctx.num[a] - ctx.num[b]);
+  const form = dialog(`<h3>${id ? 'Teilnehmer bearbeiten' : 'Teilnehmer anlegen'}</h3>
+    <div class="fields">
+      ${input('name', 'text', 'required autocomplete="off"')}${input('birth', 'date')}
+      <label>${LABEL.disc}<select name="disc">${['Ski', 'Snowboard'].map(d => opt(d, d, p.disc === d)).join('')}</select></label>
+      <label>${LABEL.level}<select name="level">${Planer.LEVELS.map(l => opt(l, l, p.level === l)).join('')}</select></label>
+      <label>${LABEL.self}<select name="self">${opt('', 'Bus', !p.self)}${opt('1', 'Auto (Selbstfahrer)', p.self)}</select></label>
+      <label>Gruppe<select name="group">${opt('pool', 'Noch nicht eingeteilt', cur === 'pool')}${groups.map(g => opt(g, `${ctx.num[g]} · ${ctx.gById[g].title} (${ctx.gById[g].members.length})`, cur === g)).join('')}</select></label>
+      ${input('phone')}${input('email')}
+      <label class="full">${LABEL.note}<textarea name="note">${esc(p.note)}</textarea></label>
+    </div>
+    ${id && S.edits[id] ? `<p class="hint">Laut CSV: ${Object.keys(S.edits[id]).map(f => `${LABEL[f]} ${shown(f, raw[f])}`).join(' · ')}</p>` : ''}
+    <div class="dlgbtns"><button class="btn primary" value="ok">Speichern</button><button type="button" class="btn" data-close>Abbrechen</button>
+      ${p.manual ? '<button class="btn left" value="del" formnovalidate>Löschen</button>' : id && S.edits[id] ? '<button class="btn left" value="reset" formnovalidate>Auf CSV zurücksetzen</button>' : ''}</div>`,
+  (action, form, e) => {
+    if (action === 'del') {
+      if (!confirm(`${p.name} löschen?`)) return e.preventDefault();
+      S.manual = S.manual.filter(m => m.id !== id);
+      ingest(); save(); render(); return toast(`${p.name} gelöscht`);
+    }
+    if (action === 'reset') { delete S.edits[id]; ingest(); save(); render(); return toast('Auf den Stand der CSV zurückgesetzt'); }
+    // nur wirklich angefasste Felder übernehmen
+    const now = read(), v = { ...p };
+    Planer.FIELDS.forEach(f => { if (now[f] !== start[f]) v[f] = now[f]; });
+    if (!v.name) { e.preventDefault(); return toast('Bitte einen Namen eintragen'); }
+    const pid = id || 'm-' + uid();
+    if (!id || p.manual) {
+      const m = { id: pid, manual: true, course: S.course, order: '', variant: '', address: '' };
+      Planer.FIELDS.forEach(f => (m[f] = v[f]));
+      S.manual = [...S.manual.filter(x => x.id !== pid), m];
+    } else {
+      const ed = Object.fromEntries(Planer.FIELDS.filter(f => Planer.plain(v[f]) !== Planer.plain(raw[f])).map(f => [f, v[f]]));
+      if (Object.keys(ed).length) S.edits[id] = ed; else delete S.edits[id];
+    }
+    const target = form.elements.group.value;
+    ingest();
+    if (target !== cur) move('p', pid, target); else { save(); render(); }
+    const g = ctx.gById[ctx.gOf[pid]];
+    toast(!g ? `${v.name} gespeichert – noch nicht eingeteilt`
+      : g.level !== v.level || g.disc !== v.disc ? `Gespeichert. ${v.name} (${v.disc} · ${v.level}) passt nicht zu Gruppe ${ctx.num[g.id]} – bei Bedarf verschieben`
+      : `${v.name} gespeichert – Gruppe ${ctx.num[g.id]}`);
+  });
+  const read = () => Object.fromEntries(Planer.FIELDS.map(f => { const x = form.elements[f].value; return [f, f === 'self' ? !!x : Planer.plain(x)]; }));
+  const start = read();
+}
+
+function importCSV(text, fileDate) {
   if (!/Product Form: Name/.test(text.slice(0, 5000))) return toast('Das sieht nicht nach dem Squarespace-Bestellexport aus.');
-  const before = new Set(people().map(p => p.id));
-  S.csv = text; ingest();
-  const fresh = people().filter(p => !before.has(p.id)).length;
-  save(); render();
-  toast(`${people().length} Anmeldungen für ${S.course.split(' |')[0]} geladen${before.size && fresh ? ` · ${fresh} neu (noch nicht eingeteilt)` : ''}`);
+  const apply = () => { S.csv = text; S.csvDate = fileDate; ingest(); save(); render(); };
+  if (!S.csv) { apply(); return toast(`${people().length} Anmeldungen für ${S.course.split(' |')[0]} geladen`); }
+
+  // Erst zeigen, was sich ändert, dann übernehmen
+  const old = Object.values(D.raw), next = Planer.readOrders(text).people, here = p => p.course === S.course;
+  const d = Planer.diffPeople(old.filter(here), next.filter(here));
+  const key = n => n.toLowerCase().split(/\s+/).sort().join(' ');
+  const twin = p => S.manual.some(m => here(m) && key(m.name) === key(p.name));
+  const list = (title, items) => (items.length ? `<h4>${title} (${items.length})</h4><ul>${items.join('')}</ul>` : '');
+  const others = [...new Set([...old, ...next].map(p => p.course))].filter(c => c !== S.course).map(c => {
+    const x = Planer.diffPeople(old.filter(p => p.course === c), next.filter(p => p.course === c));
+    const parts = [[x.added, 'neu'], [x.removed, 'nicht mehr dabei'], [x.changed, 'geändert']].filter(([l]) => l.length).map(([l, t]) => `${l.length} ${t}`);
+    return parts.length ? `<li>${esc(c)}: ${parts.join(', ')}</li>` : '';
+  }).filter(Boolean);
+  const pool = people().filter(p => !ctx.gOf[p.id]).length;
+  const none = !d.added.length && !d.removed.length && !d.changed.length, older = S.csvDate && fileDate < S.csvDate;
+  const name = esc(S.course.split(' |')[0]);
+
+  dialog(`<h3>${none ? `Keine neuen Daten für ${name}` : `Änderungen für ${name}`}</h3>
+    ${older ? '<p class="dlgwarn">Diese Datei ist älter als die zuletzt eingelesene CSV.</p>' : ''}
+    ${none ? `<p>Die CSV stimmt mit dem Stand deiner Planung überein.${pool ? ` ${pool} Teilnehmer noch nicht eingeteilt.` : ''}</p>` : ''}
+    ${list('Neu – kommen zu „Noch nicht eingeteilt“', d.added.map(p => `<li><b>${esc(p.name)}</b> · ${p.disc} · ${p.level}${twin(p) ? '<br><span class="dlgwarn">Gibt es schon von Hand angelegt. Bitte den Eintrag von Hand danach löschen, sonst zählt die Person doppelt.</span>' : ''}</li>`))}
+    ${list('Nicht mehr dabei – werden aus der Gruppe entfernt', d.removed.map(p => `<li><b>${esc(p.name)}</b>${ctx.gOf[p.id] ? ` · Gruppe ${ctx.num[ctx.gOf[p.id]]}` : ''}</li>`))}
+    ${list('Geänderte Angaben', d.changed.map(x => `<li><b>${esc(x.p.name)}</b>${x.fields.map(f => `<br>${LABEL[f]}: ${shown(f, x.old[f])} → ${shown(f, x.p[f])}${S.edits[x.p.id] && f in S.edits[x.p.id] ? ' (deine Änderung von Hand bleibt)' : ''}`).join('')}</li>`))}
+    ${list('Andere Kurse', others)}
+    <div class="dlgbtns">${none && !others.length && !older ? '<button class="btn primary" value="ok">OK</button>'
+      : '<button class="btn primary" value="ok">Übernehmen</button><button type="button" class="btn" data-close>Abbrechen</button>'}</div>`,
+  () => { apply(); toast(none ? 'CSV-Stand ist aktuell' : `CSV übernommen${d.added.length ? ` – ${d.added.length} neu in „Noch nicht eingeteilt“` : ''}`); });
 }
 function readFile(file) {
   if (!file) return;
   file.text().then(text => {
     if (/\.json$/i.test(file.name)) {
-      try { S = Object.assign(S, JSON.parse(text)); ingest(); save(); render(); toast('Backup geladen'); }
+      try { S = Object.assign(S, { edits: {}, manual: [], csvDate: 0 }, JSON.parse(text)); ingest(); save(); render(); toast('Backup geladen'); }
       catch { toast('Backup-Datei konnte nicht gelesen werden'); }
-    } else importCSV(text);
+    } else importCSV(text, file.lastModified);
   });
 }
 function move(kind, id, target) {
@@ -555,15 +677,18 @@ const ACT = {
   noneT() { S.teachers.forEach(t => (t.on = false)); save(); render(); },
   addT() { S.teachers.push({ id: uid(), name: '', ski: true, board: false, lic: 'H', on: true }); save(); render(); document.querySelector('.tt tr:last-child input[type=text]').focus(); },
   print() { print(); },
+  addP() { editPerson(); },
   mails() { const m = [...new Set(people().map(p => p.email.toLowerCase()).filter(Boolean))]; copy(m.join(', '), `${m.length} E-Mail-Adressen kopiert`); },
   copyMail() { copy(S.mail, 'Mail-Text kopiert'); },
 };
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-act],[data-del],[data-delt],.m');
+  const t = e.target.closest('[data-tab],[data-act],[data-del],[data-delt],[data-edit],[data-close],.m');
   if (!t) return;
   if (t.dataset.tab) { S.tab = t.dataset.tab; save(); render(); }
   else if (t.dataset.act) ACT[t.dataset.act]();
+  else if (t.dataset.edit) editPerson(t.dataset.edit);
+  else if ('close' in t.dataset) $('#dlg').close();
   else if (t.dataset.del) { const pl = plan(); pl.groups = pl.groups.filter(g => g.id !== t.dataset.del); save(); render(); }
   else if (t.dataset.delt) { const x = S.teachers.find(x => x.id === t.dataset.delt); if (confirm(`${x.name || 'Lehrkraft'} entfernen?`)) { S.teachers = S.teachers.filter(y => y !== x); save(); render(); } }
   else t.classList.toggle('open');
