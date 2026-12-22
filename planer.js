@@ -96,6 +96,14 @@ function diffPeople(before, after) {
   };
 }
 
+// ToDos aus vorlage.js + Änderungen des Nutzers: geänderte Felder, eigene Einträge, { off: true } = gelöscht.
+// Eigene Einträge mit course gelten nur für diesen Kurs.
+function mergeTodos(base, changes, course) {
+  const own = Object.keys(changes).filter(id => !base.some(t => t.id === id)).map(id => ({ id, own: true }));
+  return [...base, ...own].map(t => ({ ...t, ...changes[t.id] }))
+    .filter(t => !t.off && (!t.course || t.course === course)).sort((a, b) => a.days - b.days);
+}
+
 function ageAt(birth, date) {
   if (!birth || !date) return null;
   const [y, m, d] = birth.split('-').map(Number), [Y, M, D] = date.split('-').map(Number);
@@ -235,7 +243,7 @@ function readAvailability(text, teachers) {
   return { on, fresh, rows };
 }
 
-const Planer = { MAX_TN, LEVELS, LIC, FIELDS, plain, applyEdits, diffPeople, parseCSV, readAvailability, readOrders, ageAt, isKid, matchNames, linkWishes, majority, buildGroups, assignTeachers };
+const Planer = { MAX_TN, LEVELS, LIC, FIELDS, plain, applyEdits, diffPeople, mergeTodos, parseCSV, readAvailability, readOrders, ageAt, isKid, matchNames, linkWishes, majority, buildGroups, assignTeachers };
 if (typeof module !== 'undefined') module.exports = Planer;
 
 function selfTest(file) {
@@ -301,6 +309,9 @@ function selfTest(file) {
   assert.deepStrictEqual([d.added.map(p => p.name), d.removed.map(p => p.name), d.changed.map(x => [x.p.name, x.fields])],
     [['Hand Angelegt'], ['Bo Arder'], [['Emil Huber', ['level']]]]);
   assert.deepStrictEqual(diffPeople(ps, ps), { added: [], removed: [], changed: [] });
+  const base = [{ id: 'x', days: -14, title: 'X' }, { id: 'y', days: -1, title: 'Y' }, { id: 'z', days: 0, title: 'Z' }];
+  const td = mergeTodos(base, { x: { title: 'X neu' }, z: { off: true }, n1: { title: 'N1', days: -2 }, n2: { title: 'N2', days: 0, course: 'anderer' } }, K);
+  assert.deepStrictEqual(td.map(t => t.title), ['X neu', 'N1', 'Y']);
   const team = [{ id: 'a', name: 'Jannis Klang' }, { id: 'b', name: 'Melvin Klang' }, { id: 'c', name: 'Timo Liebrich' }];
   const av = readAvailability('Name\tVorname\t"Tageskurs\nAlpin"\nKlang\tJannis\t\nKlang\tMelvin\tX\nLiebrich\tTimo\tx\nHeller\tDaniela\tX\nNeu\tOhne\t\nAnzahl\t\t23\n', team);
   assert([...av.on].join() === 'b,c' && av.fresh.join() === 'Daniela Heller', 'Verfügbarkeit');

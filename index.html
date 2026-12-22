@@ -137,10 +137,11 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
 
 /* ToDo */
 .todos { list-style: none; margin: 0; padding: 6px; }
-.todo label { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 12px; border-radius: 10px; cursor: pointer; }
+.todo { display: flex; align-items: center; gap: 8px; padding-right: 10px; }
+.todo label { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 12px; border-radius: 10px; cursor: pointer; }
 .todo label:hover { background: var(--surface-2); }
 .todo input { margin-top: 3px; }
-.todo small { display: block; color: var(--muted); }
+.todo small { display: block; white-space: pre-wrap; color: var(--muted); }
 .todo time { font-size: 12px; color: var(--muted); white-space: nowrap; text-align: right; }
 .todo.done b { text-decoration: line-through; color: var(--muted); }
 .todo.late time { color: var(--warn); font-weight: 600; }
@@ -270,9 +271,9 @@ const DEFAULT_TEACHERS = [
   ['Jakob Werner', 'S', 'A'],
 ].map(([name, d, lic]) => ({ id: uid(), name, ski: d === 'S', board: d === 'B', lic, on: false }));
 
-const TODOS = VORLAGE.todos, DEFAULT_MAIL = VORLAGE.mail;
+const todos = () => Planer.mergeTodos(VORLAGE.todos, S.todos, S.course), DEFAULT_MAIL = VORLAGE.mail;
 
-let S = { csv: '', course: '', teachers: DEFAULT_TEACHERS, plans: {}, mail: DEFAULT_MAIL, tab: 'board', size: { soft: 8, max: 10 }, edits: {}, manual: [], csvDate: 0 };
+let S = { csv: '', course: '', teachers: DEFAULT_TEACHERS, plans: {}, mail: DEFAULT_MAIL, tab: 'board', size: { soft: 8, max: 10 }, edits: {}, manual: [], csvDate: 0, todos: {} };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('Speichern im Browser nicht möglich – bitte Backup nutzen'); } };
 if (S.teachersVersion === 2) { const j = S.teachers.find(t => t.name === 'Jakob Werner'); if (j) j.lic = 'A'; S.teachersVersion = 3; save(); }
@@ -364,7 +365,7 @@ function render() {
   buildCtx(pl);
   $('#date').value = pl.date;
   const pool = people().filter(p => !ctx.gOf[p.id]).length;
-  const tabs = [['board', 'Einteilung', pool || ''], ['list', 'Teilnehmer', people().length], ['teachers', 'Lehrkräfte', activeTeachers().length], ['todo', 'ToDo', TODOS.filter(t => !pl.todo[t.id]).length]];
+  const tabs = [['board', 'Einteilung', pool || ''], ['list', 'Teilnehmer', people().length], ['teachers', 'Lehrkräfte', activeTeachers().length], ['todo', 'ToDo', todos().filter(t => !pl.todo[t.id]).length]];
   $('#tabs').innerHTML = tabs.map(([id, label, n]) => `<button role="tab" data-tab="${id}" aria-selected="${S.tab === id}">${label}${n !== '' ? `<span class="count">${n}</span>` : ''}</button>`).join('') + `<span class="stand">${stand(pool)}</span>`;
   $('#main').innerHTML = ({ board: renderBoard, list: renderList, teachers: renderTeachers, todo: renderTodo }[S.tab] || renderBoard)(pl);
 }
@@ -526,13 +527,17 @@ function renderTeachers(pl) {
 function renderTodo(pl) {
   const today = new Date().toISOString().slice(0, 10);
   const dayOf = n => { const d = new Date(pl.date + 'T12:00'); d.setDate(d.getDate() + n); return d; };
-  const rel = n => (n === 0 ? 'Kurstag' : n === -1 ? 'Vortag' : `${-n} Tage vorher`);
-  return `<div class="card"><ul class="todos">${TODOS.map(t => {
+  const off = Object.values(S.todos).filter(t => t.off).length;
+  return `<div class="toolbar"><span></span><div class="actions">
+      ${off ? `<button class="btn" data-act="restoreTodos">Gelöschte wiederherstellen (${off})</button>` : ''}
+      <button class="btn primary" data-act="addTodo">+ ToDo</button></div></div>
+  <div class="card"><ul class="todos">${todos().map(t => {
     const d = dayOf(t.days), done = !!pl.todo[t.id], late = !done && d.toISOString().slice(0, 10) < today;
     return `<li class="todo ${done ? 'done' : ''} ${late ? 'late' : ''}"><label>
       <input type="checkbox" data-todo="${t.id}" ${done ? 'checked' : ''}>
       <div><b>${esc(t.title)}</b>${t.text ? `<small>${esc(t.text)}</small>` : ''}</div>
-      <time>${t.when || rel(t.days)}<br>${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</time></label></li>`;
+      <time>${esc(t.when || relDay(t.days))}<br>${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</time></label>
+      <button class="btn sm" data-edittodo="${esc(t.id)}" aria-label="${esc(t.title)} bearbeiten">Bearbeiten</button></li>`;
   }).join('')}</ul></div>
   <div class="card mail">
     <h3>Notizen</h3>
@@ -621,6 +626,42 @@ function editPerson(id) {
   const start = read();
 }
 
+const relDay = n => (n === 0 ? 'Kurstag' : n === -1 ? 'Vortag' : n < 0 ? `${-n} Tage vorher` : n === 1 ? '1 Tag danach' : `${n} Tage danach`);
+// ToDo ändern oder (ohne id) anlegen. Das Datum wird als Abstand zum Kurstag gespeichert und passt so auch für den nächsten Kurs.
+function editTodo(id) {
+  const pl = plan(), t = id ? todos().find(t => t.id === id) : { title: '', text: '', when: '', days: 0, own: true, course: S.course };
+  const noon = d => new Date(d + 'T12:00'), base = VORLAGE.todos.find(x => x.id === id);
+  const due = noon(pl.date); due.setDate(due.getDate() + t.days);
+  const iso = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`;
+  dialog(`<h3>${id ? 'ToDo bearbeiten' : 'ToDo anlegen'}</h3>
+    <div class="fields">
+      <label class="full">Aufgabe<input type="text" name="title" value="${esc(t.title)}" required autocomplete="off"></label>
+      <label class="full">Details<textarea name="text">${esc(t.text)}</textarea></label>
+      <label>Fällig am<input type="date" name="due" value="${iso}" required></label>
+      <label>Eigene Zeitangabe (optional)<input type="text" name="when" value="${esc(t.when)}" placeholder="z. B. Kurstag ab 8:00"></label>
+      ${t.own ? `<label class="full">Gilt für<select name="course"><option value="${esc(t.course || S.course)}" ${t.course ? 'selected' : ''}>nur ${esc((t.course || S.course).split(' |')[0])}</option><option value="" ${t.course ? '' : 'selected'}>alle Kurse</option></select></label>` : ''}
+    </div>
+    <div class="dlgbtns"><button class="btn primary" value="ok">Speichern</button><button type="button" class="btn" data-close>Abbrechen</button>
+      ${id ? '<button class="btn left" value="del" formnovalidate>Löschen</button>' : ''}</div>`,
+  (action, form, e) => {
+    const f = form.elements, key = id || 't-' + uid();
+    if (action === 'del') {
+      if (!confirm(`„${t.title}“ löschen?`)) return e.preventDefault();
+      S.todos[id] = { ...S.todos[id], off: true };
+    } else {
+      const v = { title: f.title.value.trim(), text: f.text.value.trim(), when: f.when.value.trim(), days: Math.round((noon(f.due.value) - noon(pl.date)) / 864e5) };
+      if (!v.title) { e.preventDefault(); return toast('Bitte eine Aufgabe eintragen'); }
+      if (v.days !== t.days && v.when === (t.when || '')) v.when = ''; // alte Zeitangabe passt nicht mehr zum neuen Datum
+      if (t.own) S.todos[key] = { ...v, course: f.course.value };
+      else {
+        const ch = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== (base[k] ?? '')));
+        if (Object.keys(ch).length) S.todos[id] = ch; else delete S.todos[id];
+      }
+    }
+    save(); render(); toast(action === 'del' ? 'ToDo gelöscht' : 'ToDo gespeichert');
+  });
+}
+
 function importCSV(text, fileDate) {
   if (!/Product Form: Name/.test(text.slice(0, 5000))) return toast('Das sieht nicht nach dem Squarespace-Bestellexport aus.');
   const apply = () => { S.csv = text; S.csvDate = fileDate; ingest(); save(); render(); };
@@ -656,7 +697,7 @@ function readFile(file) {
   if (!file) return;
   file.text().then(text => {
     if (/\.json$/i.test(file.name)) {
-      try { S = Object.assign(S, { edits: {}, manual: [], csvDate: 0 }, JSON.parse(text)); ingest(); save(); render(); toast('Backup geladen'); }
+      try { S = Object.assign(S, { edits: {}, manual: [], csvDate: 0, todos: {} }, JSON.parse(text)); ingest(); save(); render(); toast('Backup geladen'); }
       catch { toast('Backup-Datei konnte nicht gelesen werden'); }
     } else importCSV(text, file.lastModified);
   });
@@ -678,16 +719,19 @@ const ACT = {
   addT() { S.teachers.push({ id: uid(), name: '', ski: true, board: false, lic: 'H', on: true }); save(); render(); document.querySelector('.tt tr:last-child input[type=text]').focus(); },
   print() { print(); },
   addP() { editPerson(); },
+  addTodo() { editTodo(); },
+  restoreTodos() { Object.values(S.todos).forEach(t => delete t.off); save(); render(); },
   mails() { const m = [...new Set(people().map(p => p.email.toLowerCase()).filter(Boolean))]; copy(m.join(', '), `${m.length} E-Mail-Adressen kopiert`); },
   copyMail() { copy(S.mail, 'Mail-Text kopiert'); },
 };
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-act],[data-del],[data-delt],[data-edit],[data-close],.m');
+  const t = e.target.closest('[data-tab],[data-act],[data-del],[data-delt],[data-edit],[data-edittodo],[data-close],.m');
   if (!t) return;
   if (t.dataset.tab) { S.tab = t.dataset.tab; save(); render(); }
   else if (t.dataset.act) ACT[t.dataset.act]();
   else if (t.dataset.edit) editPerson(t.dataset.edit);
+  else if (t.dataset.edittodo) editTodo(t.dataset.edittodo);
   else if ('close' in t.dataset) $('#dlg').close();
   else if (t.dataset.del) { const pl = plan(); pl.groups = pl.groups.filter(g => g.id !== t.dataset.del); save(); render(); }
   else if (t.dataset.delt) { const x = S.teachers.find(x => x.id === t.dataset.delt); if (confirm(`${x.name || 'Lehrkraft'} entfernen?`)) { S.teachers = S.teachers.filter(y => y !== x); save(); render(); } }
